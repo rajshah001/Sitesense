@@ -17,7 +17,7 @@ fallback ``ChatbotResponse``.
 import logging
 from typing import Any
 
-from flashrank import Ranker
+from flashrank import Ranker, RerankRequest
 
 from schemas.chat import ChatbotResponse
 from services.vector_store import query_collection
@@ -27,7 +27,18 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Module-level FlashRank reranker — loaded once on first call
+# ---------------------------------------------------------------------------
+_ranker: Ranker | None = None
 
+
+def get_ranker() -> Ranker:
+    """Return the FlashRank reranker, initialising on first call."""
+    global _ranker
+    if _ranker is None:
+        _ranker = Ranker(model_name="ms-marco-MiniLM-L-12-v2")
+    return _ranker
 
 
 # ===================================================================
@@ -149,13 +160,27 @@ async def run_rag_pipeline(
 
         print(f"--- Retrieved {len(raw_chunks)} raw chunks for bot {bot_id} ---")
         
-        # Simple top 5 from vector search
-        top_results = []
-        for idx, (chunk, meta) in enumerate(zip(raw_chunks[:5], raw_metadata[:5])):
-            top_results.append({"text": chunk, "meta": meta})
-
-        # Determine confidence
-        confidence = "high"
+        # =============================================================
+        # STAGE 3 — Rerank with FlashRank
+        # =============================================================
+        if raw_chunks:
+            passages = [
+                {"id": str(i), "text": chunk, "meta": meta}
+                for i, (chunk, meta) in enumerate(zip(raw_chunks, raw_metadata))
+            ]
+            
+            rerank_req = RerankRequest(query=query, passages=passages)
+            ranked_results = get_ranker().rerank(rerank_req)
+            
+            # Take top 5
+            top_results = ranked_results[:5]
+            
+            # Confidence based on highest score
+            highest_score = top_results[0].get("score", 0.0) if top_results else 0.0
+            confidence = _score_to_confidence(highest_score)
+        else:
+            top_results = []
+            confidence = "low"
 
         # =============================================================
         # STAGE 4 — Build prompt
