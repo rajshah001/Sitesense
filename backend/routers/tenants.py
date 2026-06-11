@@ -10,7 +10,7 @@ from typing import List
 
 import database
 from schemas.tenant import TenantCreate, TenantResponse, TenantUpdate
-from services.chroma import delete_tenant_collection, get_or_create_collection
+from services.vector_store import delete_tenant_collection, get_or_create_collection
 from middleware.auth import CurrentUser
 
 router = APIRouter(prefix="/api/tenants", tags=["tenants"])
@@ -31,7 +31,7 @@ async def list_tenants(current_user: CurrentUser):
 # ------------------------------------------------------------------
 @router.post("", response_model=TenantResponse, status_code=201)
 async def create_tenant(body: TenantCreate, current_user: CurrentUser):
-    """Create a new tenant and its ChromaDB collection."""
+    """Create a new tenant and its Pinecone collection."""
     tenant = await database.create_tenant(
         user_id=current_user["user_id"],
         name=body.name,
@@ -49,7 +49,7 @@ async def create_tenant(body: TenantCreate, current_user: CurrentUser):
     if not tenant:
         raise HTTPException(status_code=500, detail="Failed to create tenant")
 
-    # Create the ChromaDB collection eagerly
+    # Create the Pinecone collection eagerly
     try:
         await get_or_create_collection(tenant["bot_id"])
     except Exception:
@@ -97,7 +97,7 @@ async def update_tenant(tenant_id: str, body: TenantUpdate, current_user: Curren
 @router.delete("/{tenant_id}")
 async def delete_tenant(tenant_id: str, current_user: CurrentUser):
     """
-    Delete a tenant, its ChromaDB collection, and all
+    Delete a tenant, its Pinecone collection, and all
     related sources / conversations / leads.
     """
     # 1. Fetch tenant to get bot_id (for chroma) and verify ownership
@@ -105,7 +105,7 @@ async def delete_tenant(tenant_id: str, current_user: CurrentUser):
     if tenant is None:
         raise HTTPException(status_code=404, detail="Tenant not found or unauthorized")
 
-    # 2. Delete ChromaDB collection
+    # 2. Delete Pinecone collection
     try:
         await delete_tenant_collection(tenant["bot_id"])
     except Exception:

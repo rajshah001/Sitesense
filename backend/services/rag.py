@@ -5,7 +5,7 @@ The intelligence core of SiteSense.  Every user question flows
 through this 5-stage pipeline:
 
     1. Embed query   (Voyage AI or OpenAI)
-    2. Vector search (ChromaDB — tenant-scoped collection)
+    2. Vector search (Pinecone — tenant-scoped collection)
     3. Rerank        (FlashRank cross-encoder → top 3)
     4. Build prompt  (system rules + context + history)
     5. Generate      (Claude or Gemini → ChatbotResponse)
@@ -17,29 +17,17 @@ fallback ``ChatbotResponse``.
 import logging
 from typing import Any
 
-from flashrank import Ranker, RerankRequest
-from llama_index.core.llms import ChatMessage as LLMChatMessage
+from flashrank import Ranker
 
 from schemas.chat import ChatbotResponse
-from services.chroma import query_collection
+from services.vector_store import query_collection
 from services.embeddings import get_query_embedding
 from services.llm_provider import generate_structured_response
 from config import settings
 
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Module-level FlashRank reranker — loaded once on first call
-# ---------------------------------------------------------------------------
-_ranker: Ranker | None = None
 
-
-def get_ranker() -> Ranker:
-    """Return the FlashRank reranker, initialising on first call."""
-    global _ranker
-    if _ranker is None:
-        _ranker = Ranker(model_name="ms-marco-MiniLM-L-12-v2")
-    return _ranker
 
 
 # ===================================================================
@@ -120,7 +108,7 @@ async def run_rag_pipeline(
     query : str
         The user's question.
     bot_id : str
-        Tenant identifier used to scope ChromaDB collection.
+        Tenant identifier used to scope Pinecone collection.
     tenant_config : dict
         Full tenant record (from ``database.get_tenant_by_bot_id``).
     chat_history : list[dict], optional
@@ -144,7 +132,7 @@ async def run_rag_pipeline(
             raise
 
         # =============================================================
-        # STAGE 2 — Vector search in ChromaDB
+        # STAGE 2 — Vector search in Pinecone
         # =============================================================
         try:
             results = await query_collection(
@@ -153,7 +141,7 @@ async def run_rag_pipeline(
                 n_results=10,
             )
         except Exception as e:
-            logger.error(f"STAGE 2 FAILED (ChromaDB): {str(e)}")
+            logger.error(f"STAGE 2 FAILED (Pinecone): {str(e)}")
             raise
 
         raw_chunks: list[str] = results["documents"][0] if results["documents"] else []
@@ -255,51 +243,4 @@ async def run_rag_pipeline(
         return _build_fallback(tenant_config), 0
 
 
-# ===================================================================
-#  RESPONSE PARSING
-# ===================================================================
 
-def _parse_response(response: Any, tenant_config: dict) -> ChatbotResponse:
-    """
-    Attempt to parse the LLM response into a ``ChatbotResponse``.
-    Returns a safe fallback on any parsing failure.
-    """
-    try:
-        # LlamaIndex structured LLM returns the model directly
-        # in response.raw — try multiple access patterns
-        if hasattr(response, "raw") and isinstance(response.raw, ChatbotResponse):
-            return response.raw
-
-        # The response text may be the JSON string
-        response_text = str(response)
-
-        # Attempt to extract JSON block from text if present
-        import re
-        json_match = re.search(r'(\{.*\})', response_text, re.DOTALL)
-        if json_match:
-            try:
-                extracted_json = json_match.group(1)
-                if '"answer"' in extracted_json:
-                    return ChatbotResponse.model_validate_json(extracted_json)
-            except Exception:
-                pass
-
-    except Exception:
-        logger.warning("Failed to parse structured response, trying text extraction")
-
-    # Last resort: extract the answer text and wrap it
-    try:
-        answer_text = str(response).strip()
-        if answer_text:
-            return ChatbotResponse(
-                answer=answer_text,
-                was_answered=True,
-                confidence="medium",
-                sources=[],
-                follow_up_questions=[],
-                response_type="answer",
-            )
-    except Exception:
-        pass
-
-    return _build_fallback(tenant_config)

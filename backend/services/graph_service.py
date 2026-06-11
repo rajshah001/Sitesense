@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from config import settings
 from services.llm_provider import generate_structured_response
-from services.chroma import get_collection_count, get_all_chunks
+from services.vector_store import get_collection_count, get_all_chunks
 
 class Triplet(BaseModel):
     subject: str = Field(..., description="Concise subject of the relationship")

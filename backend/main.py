@@ -2,10 +2,9 @@
 SiteSense AI — FastAPI Application Entrypoint
 
 Multi-tenant RAG chatbot platform.
-Stage 2: authentication enabled, CORS tightened, Supabase + ChromaDB.
+Stage 2: authentication enabled, CORS tightened, Supabase + Pinecone.
 """
 
-import asyncio
 import sys
 
 # ── WINDOWS ASYNCIO FIX ──────────────────────────────────

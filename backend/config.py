@@ -43,12 +43,8 @@ class Settings(BaseSettings):
     PINECONE_INDEX_NAME: str = "sitesense-ai"
 
     # ChromaDB (Legacy)
-    CHROMA_HOST: str = "localhost"
-    CHROMA_PORT: int = 8000
-    CHROMA_PERSIST_PATH: str = "./data/chroma"
 
     # SQLite
-    SQLITE_DB_PATH: str = "./data/sitesense.db"
 
     # Server URLs
     BACKEND_URL: str = "http://localhost:8000"

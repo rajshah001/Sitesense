@@ -3,7 +3,7 @@ from typing import List, Dict, Any
 import logging
 
 from services.graph_service import graph_service
-from services.chroma import get_all_chunks
+from services.vector_store import get_all_chunks
 from database import get_tenant_by_bot_id
 
 router = APIRouter(prefix="/graph", tags=["Knowledge Graph"])

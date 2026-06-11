@@ -6,7 +6,6 @@ Python client. Function signatures are updated with user_id for security.
 Tables and RLS are managed via supabase/schema.sql.
 """
 
-import json
 import random
 import string
 import uuid

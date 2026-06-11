@@ -27,9 +27,9 @@ SiteSense AI lets you create AI chatbots trained on your own websites and docume
 |-------|-----------|
 | **Frontend** | Next.js 16, Tailwind CSS 4, shadcn/ui |
 | **Backend** | FastAPI, Python 3.11 |
-| **AI/LLM** | Claude API / Gemini API (Multi-provider) |
+| **AI/LLM** | Claude API / Gemini API / OpenRouter (Multi-provider) |
 | **Embeddings** | Voyage AI (Default) / OpenAI (Fallback) |
-| **Vector DB** | ChromaDB |
+| **Vector DB** | Pinecone |
 | **Reranking** | FlashRank |
 | **Database** | Supabase (PostgreSQL) |
 | **Auth** | Supabase Auth (Admin Portal) |
@@ -40,9 +40,9 @@ SiteSense AI lets you create AI chatbots trained on your own websites and docume
 ### Prerequisites
 - Python 3.11+
 - Node.js 18+
-- Docker Desktop
 - Supabase account (free tier)
-- One or more LLM API keys: [Anthropic](https://console.anthropic.com/) or [Google Gemini](https://aistudio.google.com/)
+- Pinecone account (free tier)
+- One or more LLM API keys: [Anthropic](https://console.anthropic.com/), [Google Gemini](https://aistudio.google.com/), or [OpenRouter](https://openrouter.ai/)
 - [Voyage AI](https://dash.voyageai.com/) API key (Recommended for embeddings)
 
 ### Setup
@@ -58,10 +58,7 @@ SiteSense AI lets you create AI chatbots trained on your own websites and docume
    - Navigate to the **SQL Editor** and run the contents of `supabase/schema.sql`.
    - Copy your project URL, Anon key, and Service Role key.
 
-3. **Start ChromaDB**:
-   ```bash
-   docker-compose up -d
-   ```
+
 
 4. **Backend Setup**:
    ```bash
@@ -87,6 +84,7 @@ SiteSense AI lets you create AI chatbots trained on your own websites and docume
 
 ## 📖 Documentation
 
+- [Setup Guide](SETUP.md)
 - [Architecture Guide](docs/architecture.md)
 - [API Reference](docs/api-reference.md)
 - [Deployment Guide](docs/deployment.md)

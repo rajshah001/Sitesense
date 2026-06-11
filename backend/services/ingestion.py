@@ -1,8 +1,8 @@
 """
 SiteSense AI — Ingestion Service
 
-Pipeline: Extract text → Clean → Chunk → Embed → Store in ChromaDB
-                                                 → Update SQLite status
+Pipeline: Extract text → Clean → Chunk → Embed → Store in Pinecone
+                                                 → Update Supabase status
 
 Supports URL crawling (Crawl4AI), PDF extraction (PyMuPDF + OCR
 fallback), and raw text/markdown ingestion.
@@ -18,7 +18,6 @@ import logging
 import os
 import re
 import httpx
-from pathlib import Path
 
 import fitz  # PyMuPDF
 
@@ -33,7 +32,7 @@ except ImportError:
 
 from config import settings
 import database
-from services.chroma import (
+from services.vector_store import (
     add_chunks_to_collection,
     delete_source_chunks,
 )
@@ -79,7 +78,7 @@ def chunk_text(text: str) -> list[str]:
 
 async def check_content_changed(source_id: str, new_hash: str) -> bool:
     """
-    Compare *new_hash* against the hash stored in SQLite for
+    Compare *new_hash* against the hash stored in Supabase for
     *source_id*.
 
     Returns ``True`` if the content has changed (or no hash
@@ -181,7 +180,7 @@ async def _run_pipeline(
     ]
     ids = [_build_chunk_id(source_id, i) for i in range(len(chunks))]
 
-    # --- Store in ChromaDB ---
+    # --- Store in Pinecone ---
     added = await add_chunks_to_collection(
         bot_id=bot_id,
         chunks=chunks,
@@ -190,7 +189,7 @@ async def _run_pipeline(
         ids=ids,
     )
 
-    # --- Update source record in SQLite ---
+    # --- Update source record in Supabase ---
     await database.update_source_status(
         source_id=source_id,
         status="indexed",
@@ -209,7 +208,7 @@ async def _run_pipeline(
 
 
 async def _fail_source(source_id: str, error: Exception) -> dict:
-    """Mark the source as failed in SQLite and return error dict."""
+    """Mark the source as failed in Supabase and return error dict."""
     error_msg = str(error)
     logger.error("Ingestion failed for source %s: %s", source_id, error_msg)
     await database.update_source_status(

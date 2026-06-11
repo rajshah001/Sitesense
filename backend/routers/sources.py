@@ -17,7 +17,7 @@ from typing import List
 import database
 from config import settings
 from schemas.source import IngestUrlRequest, SourceResponse
-from services.chroma import delete_source_chunks
+from services.vector_store import delete_source_chunks
 from services.ingestion import ingest_file, ingest_text, ingest_url
 from middleware.auth import CurrentUser
 
@@ -210,7 +210,7 @@ async def get_source_status(source_id: str, current_user: CurrentUser):
 async def delete_source(source_id: str, current_user: CurrentUser):
     """
     Delete a source:
-    1. Remove chunks from ChromaDB
+    1. Remove chunks from Pinecone
     2. Remove record from database
     3. Remove uploaded file (if PDF)
     """
@@ -223,7 +223,7 @@ async def delete_source(source_id: str, current_user: CurrentUser):
     if not tenant:
         raise HTTPException(status_code=403, detail="Unauthorized")
 
-    # 1. Remove chunks from ChromaDB
+    # 1. Remove chunks from Pinecone
     try:
         await delete_source_chunks(tenant["bot_id"], source_id)
     except Exception:
