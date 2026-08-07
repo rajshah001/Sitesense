@@ -33,6 +33,7 @@ voyageai==0.3.0
 # Security
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
+cryptography>=43.0.0
 slowapi==0.1.9
 
 # Data processing
