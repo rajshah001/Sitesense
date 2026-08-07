@@ -24,8 +24,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
 import database
@@ -53,7 +52,9 @@ logger = logging.getLogger("sitesense")
 # ---------------------------------------------------------------------------
 # Rate Limiting
 # ---------------------------------------------------------------------------
-limiter = Limiter(key_func=get_remote_address)
+# The Limiter instance lives in `limiter.py` so routers can import it without a
+# circular dependency. It is registered on app.state below for SlowAPI.
+from limiter import limiter  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

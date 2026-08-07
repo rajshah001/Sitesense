@@ -1,12 +1,11 @@
 from fastapi import APIRouter, Request, HTTPException, Depends
-from slowapi import Limiter
-from slowapi.util import get_remote_address
 from services.widget_security import validate_origin, create_widget_token
 import database
 from pydantic import BaseModel
+from config import settings
+from limiter import limiter
 
 router = APIRouter(prefix="/api/widget", tags=["widget"])
-limiter = Limiter(key_func=get_remote_address)
 
 class WidgetInitRequest(BaseModel):
     bot_id: str
@@ -17,11 +16,10 @@ async def widget_init_options():
     return {}
 
 @router.post("/init")
-# Rate limiting is mentioned in Task 2 but the @limiter.limit() decorator is missing in the user's snippet.
-# I'll add it if I see Limiter being used in other files.
+@limiter.limit(f"{settings.MAX_REQUESTS_PER_HOUR_PER_IP}/hour")
 async def widget_init(
-    body: WidgetInitRequest,
-    request: Request
+    request: Request,
+    body: WidgetInitRequest
 ):
     """
     Public endpoint — called by widget on page load.
