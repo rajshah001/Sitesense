@@ -1,6 +1,5 @@
 import voyageai
 from config import settings
-from typing import 
 
 _voyage_client = None
 
