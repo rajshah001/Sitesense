@@ -65,12 +65,13 @@ class GraphService:
         """
         
         try:
-            # We use gemini for fast/cheap extraction with a structured schema
+            # Use the configured default provider/model for fast extraction with a
+            # structured schema. Falls back through the provider failover chain.
             result_dict, _ = await generate_structured_response(
                 system_prompt="You are a Knowledge Graph extraction engine. Extract Subject-Relation-Object triplets from the text.",
                 user_prompt=prompt,
-                provider="gemini",
-                model="gemini-2.0-flash",
+                provider=settings.DEFAULT_LLM_PROVIDER,
+                model=settings.DEFAULT_LLM_MODEL,
                 user_id="system",
                 response_schema=TripletList
             )

@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
     OPENROUTER_API_KEY: str = ""
+    # ZAI (OpenAI-compatible). Base URL + default model for the GLM family.
+    ZAI_API_KEY: str = ""
+    ZAI_BASE_URL: str = "https://api.z.ai/api/paas/v4"
+    ZAI_MODEL: str = "glm-5.2"
 
     # Default provider settings
     DEFAULT_LLM_PROVIDER: str = "gemini"
