@@ -10,6 +10,8 @@ from fastapi import APIRouter, HTTPException, Request, Depends
 from typing import Annotated
 
 import database
+from config import settings
+from limiter import limiter
 from schemas.chat import ChatbotResponse, ChatRequest
 from services.rag import run_rag_pipeline
 from services.widget_security import verify_widget_request, should_refresh_token
@@ -18,7 +20,9 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 
 
 @router.post("", response_model=ChatbotResponse)
+@limiter.limit(f"{settings.MAX_REQUESTS_PER_HOUR_PER_IP}/hour")
 async def chat(
+    request: Request,
     request_body: ChatRequest,
     widget_data: Annotated[dict, Depends(verify_widget_request)]
 ):
