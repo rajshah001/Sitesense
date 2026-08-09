@@ -11,8 +11,14 @@ import string
 import uuid
 import logging
 import base64
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from cryptography.fernet import Fernet, InvalidToken
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from supabase import create_async_client, AsyncClient
 from config import settings
@@ -61,13 +67,61 @@ def _xor_cipher(data: str, key: str) -> str:
         key = "default-secret-key"
     return "".join(chr(ord(c) ^ ord(key[i % len(key)])) for i, c in enumerate(data))
 
+# --- Fernet (AES-128-CBC + HMAC) encryption for BYOK API keys --------------
+# A single Fernet instance is derived lazily. If API_KEY_ENCRYPTION_KEY is set
+# it is used directly; otherwise a stable key is derived from
+# WIDGET_JWT_SECRET via HKDF-SHA256 so a given deployment always derives the
+# same key without extra configuration.
+_fernet: Fernet | None = None
+
+
+def _get_fernet() -> Fernet:
+    global _fernet
+    if _fernet is None:
+        if settings.API_KEY_ENCRYPTION_KEY:
+            key = settings.API_KEY_ENCRYPTION_KEY.encode()
+        else:
+            # Derive a 32-byte key (Fernet requires 32 url-safe base64 bytes)
+            # deterministically from WIDGET_JWT_SECRET so the same deployment
+            # always produces the same key across restarts.
+            secret = settings.WIDGET_JWT_SECRET.encode() or b"change-this-in-production"
+            derived = HKDF(
+                algorithm=hashes.SHA256(),
+                length=32,
+                salt=None,
+                info=b"sitesense-api-key-encryption-v1",
+            ).derive(secret)
+            key = base64.urlsafe_b64encode(derived)
+        _fernet = Fernet(key)
+    return _fernet
+
+
+def _is_fernet_token(value: str) -> bool:
+    """Cheap structural check for a Fernet token (starts with 'gAAAA')."""
+    return isinstance(value, str) and value.startswith("gAAAA")
+
+
 def _encrypt_key(api_key: str) -> str:
-    """XOR encrypt and base64 encode."""
-    xor_ed = _xor_cipher(api_key, settings.WIDGET_JWT_SECRET)
-    return base64.b64encode(xor_ed.encode()).decode()
+    """Encrypt an API key. Uses Fernet (AES + HMAC); returns an opaque token."""
+    return _get_fernet().encrypt(api_key.encode()).decode()
+
 
 def _decrypt_key(encrypted_key: str) -> str:
-    """Decode base64 and XOR decrypt."""
+    """
+    Decrypt an API key, auto-detecting the format for backward compatibility.
+
+    - New keys (Fernet tokens) are decrypted with Fernet.
+    - Legacy keys (XOR + base64 blobs written by older versions) fall back to
+      the original XOR decryption so existing rows keep working until the user
+      re-saves the key (which transparently re-encrypts it with Fernet).
+    """
+    if _is_fernet_token(encrypted_key):
+        try:
+            return _get_fernet().decrypt(encrypted_key.encode()).decode()
+        except InvalidToken:
+            # Fall through to legacy path in case a malformed value slips in.
+            logger.warning("Fernet token failed to decrypt; trying legacy XOR.")
+    # Legacy path: XOR + standard base64
     decoded = base64.b64decode(encrypted_key.encode()).decode()
     return _xor_cipher(decoded, settings.WIDGET_JWT_SECRET)
 

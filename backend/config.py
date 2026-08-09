@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     WIDGET_JWT_SECRET: str = "change-this-in-production"
     WIDGET_TOKEN_EXPIRE_MINUTES: int = 60
 
+    # Encryption key for user-supplied (BYOK) API keys at rest. Must be a
+    # Fernet-compatible key (e.g. output of Fernet.generate_key()). When unset,
+    # one is derived deterministically from WIDGET_JWT_SECRET via HKDF-SHA256 so
+    # the same deployment always uses the same key without extra configuration.
+    API_KEY_ENCRYPTION_KEY: str = ""
+
     # Rate limiting
     MAX_REQUESTS_PER_HOUR_PER_IP: int = 100
     MAX_REQUESTS_PER_DAY_PER_BOT: int = 1000
