@@ -23,6 +23,7 @@ class LLMProvider(str, Enum):
     CLAUDE = "claude"
     GEMINI = "gemini"
     OPENROUTER = "openrouter"
+    ZAI = "zai"
 
 AVAILABLE_MODELS = {
     "claude": [
@@ -39,7 +40,10 @@ AVAILABLE_MODELS = {
         "openai/gpt-4o",
         "openai/gpt-4o-mini",
         "meta-llama/llama-3-8b-instruct"
-    ]
+    ],
+    "zai": [
+        "glm-5.2",
+    ],
 }
 
 def get_available_models() -> dict:
@@ -63,7 +67,8 @@ async def get_provider_api_key(provider: str, user_id: str) -> str:
         setting_map = {
             LLMProvider.GEMINI: "GEMINI_API_KEY",
             LLMProvider.CLAUDE: "ANTHROPIC_API_KEY",
-            LLMProvider.OPENROUTER: "OPENROUTER_API_KEY"
+            LLMProvider.OPENROUTER: "OPENROUTER_API_KEY",
+            LLMProvider.ZAI: "ZAI_API_KEY",
         }
         
         setting_name = setting_map.get(provider)
@@ -100,8 +105,8 @@ async def generate_structured_response(
         log.warning(f"Primary provider {provider} failed: {str(e)}. Attempting first fallback...")
         
         # 2. Try Secondary Provider
-        # Prefer Gemini first (most likely to have a working key), then Claude, then OpenRouter
-        fallback_order = [LLMProvider.GEMINI, LLMProvider.CLAUDE, LLMProvider.OPENROUTER]
+        # Prefer Gemini first (most likely to have a working key), then Claude, then OpenRouter, then ZAI
+        fallback_order = [LLMProvider.GEMINI, LLMProvider.CLAUDE, LLMProvider.OPENROUTER, LLMProvider.ZAI]
         if provider in fallback_order:
             fallback_order.remove(provider)
             
@@ -128,15 +133,17 @@ async def _call_provider(provider, model, system, user, key, schema, context):
         return await _call_gemini(system, user, key, model, schema, context)
     elif provider == LLMProvider.OPENROUTER:
         return await _call_openrouter(system, user, key, model, schema, context)
+    elif provider == LLMProvider.ZAI:
+        return await _call_zai(system, user, key, model, schema, context)
     else:
         raise ValueError(f"Unknown provider: {provider}")
 
 async def _call_openrouter(system, user, key, model, schema, context):
     from openai import AsyncOpenAI
     client = AsyncOpenAI(api_key=key, base_url="https://openrouter.ai/api/v1")
-    
+
     full_sys = f"{system}\n\nCONTEXT:\n{context}"
-    
+
     resp = await client.chat.completions.create(
         model=model,
         messages=[
@@ -145,10 +152,75 @@ async def _call_openrouter(system, user, key, model, schema, context):
         ],
         response_format={"type": "json_object"}
     )
-    
+
     content = resp.choices[0].message.content
     result = json.loads(content)
     tokens = resp.usage.total_tokens
+    return result, tokens
+
+
+async def _call_zai(system, user, key, model, schema, context):
+    """
+    Call the ZAI (GLM) API. ZAI is OpenAI-compatible, so we reuse the openai
+    SDK pointed at the ZAI base URL (default https://api.z.ai/api/paas/v4).
+
+    The provider instructs the model to return strict JSON; we additionally
+    request response_format=json_object where supported and strip markdown
+    fences defensively before parsing.
+    """
+    from openai import AsyncOpenAI
+
+    base_url = settings.ZAI_BASE_URL
+    client = AsyncOpenAI(api_key=key, base_url=base_url)
+
+    schema_json = schema.model_json_schema()
+    full_sys = (
+        f"{system}\n\n"
+        f"CONTEXT INFORMATION:\n"
+        f"{context if context else 'No specific local context found.'}\n\n"
+        f"INSTRUCTIONS:\n"
+        f"1. PRIMARY: Use the CONTEXT to answer.\n"
+        f"2. FALLBACK: If context is sparse, use your general knowledge to be helpful.\n"
+        f"3. FORMAT: Respond with valid JSON matching the schema below. No prose.\n"
+        f"{json.dumps(schema_json, indent=2)}"
+    )
+
+    try:
+        resp = await client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": full_sys},
+                {"role": "user", "content": user},
+            ],
+            response_format={"type": "json_object"},
+        )
+    except Exception:
+        # Some model/provider variants reject response_format; retry without it.
+        resp = await client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": full_sys},
+                {"role": "user", "content": user},
+            ],
+        )
+
+    text = resp.choices[0].message.content or ""
+    text = text.strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        if len(lines) > 1 and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+
+    try:
+        result = json.loads(text)
+    except json.JSONDecodeError:
+        log.error(f"Failed to parse ZAI response: {text}")
+        raise ValueError("ZAI did not return valid JSON")
+
+    tokens = resp.usage.total_tokens if resp.usage else 0
     return result, tokens
 
 # (Existing Claude/Gemini calls stay below, but I will fix Gemini name)
@@ -166,6 +238,12 @@ async def validate_provider(provider: str, user_id: str) -> None:
         elif provider == LLMProvider.CLAUDE:
             client = anthropic.Anthropic(api_key=api_key)
             # Minimal health check for Claude
+            pass
+        elif provider == LLMProvider.ZAI:
+            # ZAI is OpenAI-compatible; no cheap list endpoint, so a key
+            # presence check is the best lightweight validation we can do here.
+            if not api_key:
+                raise ValueError("ZAI API key is empty")
             pass
         log.info(f"Connection to {provider} verified successfully.")
     except Exception as e:
